@@ -280,6 +280,7 @@ export const TLC_CONFIG_OP_NO_ARGS = registerCode(2234, TlcCodeType.Error);
 export const TLC_CONFIG_OP_NOT_IN_SPEC = registerCode(2235, TlcCodeType.Error);
 export const TLC_CONFIG_OP_IS_EQUAL = registerCode(2236, TlcCodeType.Error);
 export const TLC_CONFIG_SPEC_IS_TRIVIAL = registerCode(2237, TlcCodeType.Error);
+export const TLC_CONFIG_THEOREM_NOT_CHECKABLE = registerCode(2288, TlcCodeType.Error);
 export const TLC_CANT_HANDLE_SUBSCRIPT = registerCode(2238, TlcCodeType.Error);
 export const TLC_CANT_HANDLE_CONJUNCT = registerCode(2239, TlcCodeType.Error);
 export const TLC_CANT_HANDLE_TOO_MANY_NEXT_STATE_RELS = registerCode(2240, TlcCodeType.Error);
