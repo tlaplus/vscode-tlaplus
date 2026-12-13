@@ -1,6 +1,9 @@
 import { Location } from 'vscode-languageclient';
 import { vsCodeApi } from '../common/vscode_api';
 import { ProofStateIcons } from '../../tlaps';
+import type { ProofStepViewRequest } from '../../model/webviewProtocol';
+
+const post = (message: ProofStepViewRequest) => vsCodeApi.postMessage(message);
 
 // These are set on the initialization, inline in the HTML template.
 declare const webviewProofStateNames: string[];
@@ -12,13 +15,13 @@ export const proofStateIcons = webviewProofStateIcons;
 class VSCodeClient {
 
     public reportInitialized() {
-        vsCodeApi.postMessage({
+        post({
             command: 'initialized'
         });
     }
 
     public showLocation(location: Location) {
-        vsCodeApi.postMessage({
+        post({
             command: 'showLocation',
             location
         });

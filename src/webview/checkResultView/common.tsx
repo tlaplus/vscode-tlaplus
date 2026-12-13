@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Position, Range } from 'vscode';
+import { Position, Range } from './model';
 import { vscode } from './vscode';
 import { VscodeTableCell, VscodeTableHeaderCell } from '@vscode-elements/react-elements';
 

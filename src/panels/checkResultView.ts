@@ -5,6 +5,7 @@ import { getNonce } from './utilities/getNonce';
 import { getUri } from './utilities/getUri';
 import { createDocument, revealFile } from './utilities/workspace';
 import { TLAPLUS_DEBUG_LOAD_TRACE } from '../debugger/debugging';
+import { CheckResultViewRequest, CheckResultViewUpdate } from '../model/webviewProtocol';
 
 export function updateCheckResultView(checkResult: ModelCheckResult): void {
     CheckResultViewPanel.updateCheckResult(checkResult);
@@ -112,9 +113,8 @@ class CheckResultViewPanel {
 
     private updateView(checkResult: ModelCheckResult) {
         this.checkResult = checkResult;
-        this.panel.webview.postMessage({
-            checkResult: checkResult
-        });
+        const update: CheckResultViewUpdate = { checkResult };
+        this.panel.webview.postMessage(update);
     }
 
     private dispose() {
@@ -191,8 +191,7 @@ class CheckResultViewPanel {
         return traces.join('\n---\n\n') || 'No counterexample available.';
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    private handleWebviewMessage(message: any) {
+    private handleWebviewMessage(message: CheckResultViewRequest) {
         if (message.command === 'stop') {
             vscode.commands.executeCommand(CMD_CHECK_MODEL_STOP);
         } else if (message.command === 'showTlcOutput') {
@@ -202,7 +201,7 @@ class CheckResultViewPanel {
         } else if (message.command === 'debugCounterexample') {
             // Get the TLA file path from the current check result
             const specFiles = this.checkResult?.specFiles;
-            if (specFiles && typeof specFiles === 'object' && 'tlaFilePath' in specFiles) {
+            if (specFiles) {
                 vscode.commands.executeCommand(TLAPLUS_DEBUG_LOAD_TRACE, specFiles.tlaFilePath);
             } else {
                 vscode.window.showWarningMessage('No specification file available for debugging');
@@ -255,6 +254,9 @@ ${traceText}
             if (valStr) {
                 createDocument(valStr);
             }
+        } else {
+            message satisfies never;
+            console.warn('Unknown message from check result webview:', message);
         }
     }
 

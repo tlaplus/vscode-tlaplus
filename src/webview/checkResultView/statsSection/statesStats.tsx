@@ -7,7 +7,7 @@ import {
     VscodeTableRow
 } from '@vscode-elements/react-elements';
 import * as React from 'react';
-import { InitialStateStatItem } from '../../../model/check';
+import { InitialStateStatItem } from '../model';
 import { DataGridCellDefault, DataGridCellHeader } from '../common';
 
 interface StatesStatsI {stats: InitialStateStatItem[]}

@@ -5,11 +5,11 @@ import {
     VscodeTabs
 } from '@vscode-elements/react-elements';
 import * as React from 'react';
-import { ErrorInfo, MessageLine, ModelCheckResult, OutputLine, WarningInfo } from '../../../model/check';
+import { ErrorInfo, MessageLine, ModelCheckResult, OutputLine, WarningInfo } from '../model';
 import { CodePositionLink, VSCodeLink } from '../common';
 
 import './index.css';
-import { DCollection } from '../../../diagnostic';
+import { DCollection } from '../model';
 
 type VscodeTabsElement = HTMLElementTagNameMap['vscode-tabs'];
 

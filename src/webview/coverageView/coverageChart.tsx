@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { useEffect, useRef, useMemo } from 'react';
-import { CoverageData } from '../../model/coverage';
+import type { CoverageData } from '../../model/coverage';
+import type { Wire } from '../../model/webviewProtocol';
 import { formatDuration } from '../common/formatters';
 import {
     Chart as ChartJS,
@@ -29,7 +30,7 @@ ChartJS.register(
 );
 
 interface CoverageChartProps {
-    data: CoverageData;
+    data: Wire<CoverageData>;
 }
 
 export const CoverageChart: React.FC<CoverageChartProps> = ({ data }) => {

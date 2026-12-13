@@ -1,11 +1,12 @@
 import * as React from 'react';
-import { CoverageData } from '../../model/coverage';
+import type { CoverageData } from '../../model/coverage';
+import type { Wire } from '../../model/webviewProtocol';
 import { vscode } from './vscode';
 import { formatDuration } from '../common/formatters';
 import './coverageHeader.css';
 
 interface CoverageHeaderProps {
-    data: CoverageData;
+    data: Wire<CoverageData>;
 }
 
 export const CoverageHeader: React.FC<CoverageHeaderProps> = ({ data }) => {

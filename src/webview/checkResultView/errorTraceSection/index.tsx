@@ -1,6 +1,6 @@
 import { VscodeTabs } from '@vscode-elements/react-elements';
 import * as React from 'react';
-import { ModelCheckResult } from '../../../model/check';
+import { ModelCheckResult } from '../model';
 import { ErrorTrace } from './errorTrace';
 
 import './index.css';

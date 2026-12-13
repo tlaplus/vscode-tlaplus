@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { createRoot } from 'react-dom/client';
-import { CoverageData } from '../model/coverage';
+import type { CoverageData as ExtCoverageData } from '../model/coverage';
+import type { CoverageViewUpdate, Wire } from '../model/webviewProtocol';
 import { CoverageChart } from './coverageView/coverageChart';
 import { CoverageHeader } from './coverageView/coverageHeader';
 import { CoverageFileDeleted } from './coverageView/coverageFileDeleted';
@@ -8,6 +9,8 @@ import { vscode } from './coverageView/vscode';
 
 import '@vscode/codicons/dist/codicon.css';
 import './coverageView/index.css';
+
+type CoverageData = Wire<ExtCoverageData>;
 
 type ViewState =
     | { type: 'loading' }
@@ -62,21 +65,21 @@ function render(state: ViewState) {
 }
 
 // Handle messages from extension
-window.addEventListener('message', (event) => {
+window.addEventListener('message', (event: MessageEvent<Wire<CoverageViewUpdate>>) => {
     const message = event.data;
 
     switch (message.type) {
         case 'update':
             vscode.setState(message.data);
-            if (message.data) {
-                lastKnownFileName = message.data.fileName;
-                render({ type: 'loaded', data: message.data });
-            }
+            lastKnownFileName = message.data.fileName;
+            render({ type: 'loaded', data: message.data });
             break;
         case 'fileDeleted':
             vscode.setState(null);
             render({ type: 'file-deleted', fileName: lastKnownFileName });
             break;
+        default:
+            message satisfies never;
     }
 });
 

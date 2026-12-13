@@ -1,7 +1,6 @@
 import * as assert from 'assert';
 import { beforeEach } from 'mocha';
-import { CheckStatus, getStatusName, findChanges, Change, ValueKey, Value,
-    CollectionValue, StructureValue} from '../../../src/model/check';
+import { findChanges, Change, ValueKey, Value, CollectionValue, StructureValue } from '../../../src/model/check';
 import { v, set, seq, struct } from '../shortcuts';
 
 const ROOT = 'root';
@@ -9,18 +8,6 @@ const ROOT = 'root';
 suite('Check Model Test Suite', () => {
     beforeEach(() => {
         Value.switchIdsOff();
-    });
-
-    test('Throws when trying to get undefined status name', () => {
-        const nonexistentStatus = Object.values(CheckStatus).length + 100;
-        assert.throws(() => getStatusName(nonexistentStatus), Error);
-    });
-
-    test('All check statuses have names', () => {
-        const statuses: CheckStatus[] = Object.values(CheckStatus)
-            .filter(x => typeof x === 'number')
-            .map(x => x as CheckStatus);
-        statuses.forEach(s => getStatusName(s));
     });
 
     test('Handles unchanged structure', () => {

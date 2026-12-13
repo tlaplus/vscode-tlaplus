@@ -1,6 +1,6 @@
 import { VscodeButton, VscodeDivider } from '@vscode-elements/react-elements';
 import * as React from 'react';
-import { ModelCheckResult, SpecFiles } from '../../../model/check';
+import { ModelCheckResult } from '../model';
 import { EmptyLine, VSCodeLink } from '../common';
 import { vscode } from '../vscode';
 
@@ -11,7 +11,7 @@ export const HeaderSection = React.memo(({checkResult}: HeaderSectionI) => {
 
     const stillRunning = checkResult.state === 'R';
     const disableShowOutput = !checkResult.showFullOutput;
-    const specFiles = checkResult.specFiles as SpecFiles;
+    const specFiles = checkResult.specFiles;
 
     return (
         <section>

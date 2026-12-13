@@ -5,7 +5,7 @@ import {
     VscodeTree
 } from '@vscode-elements/react-elements';
 import * as React from 'react';
-import { ErrorInfo } from '../../../model/check';
+import { ErrorInfo } from '../model';
 import { ErrorTraceState } from './errorTraceState';
 import { createTreeItemRegistry, TreeItemRegistry } from './treeItemRegistry';
 import { vscode } from '../vscode';
@@ -32,8 +32,8 @@ export const ErrorTrace = React.memo(({errorInfo, traceId, state, traceFilePath}
         expandAllStates
     } = useSettings();
 
-    const handleFilterChange = (event: React.ChangeEvent<TextfieldElement>) => {
-        setFilter(event.currentTarget.value);
+    const handleFilterChange = (event: Event) => {
+        setFilter((event.currentTarget as TextfieldElement).value);
     };
 
     const handleFilterIconClick = (event: React.MouseEvent<HTMLSpanElement>) => {

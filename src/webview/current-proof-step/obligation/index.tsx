@@ -1,10 +1,10 @@
 import * as React from 'react';
-import { TlapsProofObligationState, TlapsProofStepDetails } from '../../../model/tlaps.ts';
+import { TlapsProofObligationState, TlapsProofStepDetails } from '../../../model/tlaps';
 import { VSCodeLink } from '../../checkResultView/common';
-import { vscodeClient } from '../vscode_client.ts';
+import { vscodeClient } from '../vscode_client';
 import { Location } from 'vscode-languageclient';
-import { ProofStatusIcon } from '../proofStatusIcon/index.tsx';
-import { NoteIcon } from '../noteIcon/index.tsx';
+import { ProofStatusIcon } from '../proofStatusIcon/index';
+import { NoteIcon } from '../noteIcon/index';
 import './index.css';
 
 interface ObligationI { details: TlapsProofStepDetails; obligation: TlapsProofObligationState }
