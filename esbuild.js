@@ -32,7 +32,7 @@ const nodeShimPlugin = {
     name: 'node-shim',
     setup(build) {
         build.onResolve({ filter: /^path$/ }, () => ({ path: require.resolve('path-browserify') }));
-        build.onResolve({ filter: /^(node:)?(fs|os|child_process|stream)(\/.*)?$/ }, (a) => ({ path: a.path, namespace: 'node-stub' }));
+        build.onResolve({ filter: /^(node:)?(fs|os|child_process|stream|string_decoder)(\/.*)?$/ }, (a) => ({ path: a.path, namespace: 'node-stub' }));
         build.onLoad({ filter: /.*/, namespace: 'node-stub' }, () => ({ contents: 'module.exports = {};' }));
     },
 };

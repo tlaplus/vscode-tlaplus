@@ -1,4 +1,5 @@
 import { Readable } from 'stream';
+import { StringDecoder } from 'string_decoder';
 import { ParsingError } from './common';
 
 const CHAR_RETURN = 13;
@@ -6,11 +7,15 @@ const CHAR_RETURN = 13;
 /**
  * Auxiliary class that reads chunks from the given stream or array, breaks data into lines
  * and sends them to the handling method line by line.
+ * After the last line, `handleLine(null)` is always called exactly once, also when the source
+ * ends without a trailing newline or fails.
  */
 export abstract class ProcessOutputHandler<T> {
     protected result: T;
     private closed = false;
-    private buf: string | null = null;
+    private failure: { err: unknown } | undefined;
+    private buf = '';
+    private readonly decoder = new StringDecoder('utf8');
     private resolve?: (result: T) => void;
     private reject?: (err: unknown) => void;
     private readonly lines: string[] | undefined;
@@ -18,8 +23,8 @@ export abstract class ProcessOutputHandler<T> {
     constructor(source: Readable | string[] | null, initialResult: T) {
         if (source instanceof Readable) {
             source.on('data', chunk => this.handleData(chunk));
-            source.on('end', () => this.handleData(null));
-            source.on('error', err => this.handleSourceError(err));
+            source.on('end', () => this.finish());
+            source.on('error', err => this.finish({ err }));
         } else {
             this.lines = source === null ? [] : source;
         }
@@ -27,12 +32,19 @@ export abstract class ProcessOutputHandler<T> {
     }
 
     /**
-     * Reads the stream to the end, parsing all the lines.
+     * Reads the source to the end, parsing all the lines.
+     * Settles even if the source has already ended before this call.
      */
     async readAll(): Promise<T> {
+        if (this.lines) {
+            return this.readAllSync();
+        }
         return new Promise((resolve, reject) => {
             this.resolve = resolve;
             this.reject = reject;
+            if (this.closed) {
+                this.settle();
+            }
         });
     }
 
@@ -48,9 +60,6 @@ export abstract class ProcessOutputHandler<T> {
             this.tryHandleLine(l);
         });
         this.tryHandleLine(null);
-        if (!this.result) {
-            throw new Error('No handling result returned');
-        }
         return this.result;
     }
 
@@ -60,39 +69,40 @@ export abstract class ProcessOutputHandler<T> {
         // Do nothing by default
     }
 
-    private handleData(chunk: Buffer | string | null) {
+    private handleData(chunk: Buffer | string) {
         if (this.closed) {
             return;
         }
-        if (chunk === null) {
-            this.tryHandleLine(this.buf);
-            this.buf = null;
-            this.closed = true;
-            if (this.resolve) {
-                this.resolve(this.result);
-            }
-            return;
-        }
-        const str = String(chunk);
-        const eChunk = this.buf === null ? str : this.buf + str;
-        const lines = eChunk.split('\n');
-        if (str.endsWith('\n')) {
-            this.buf = null;
-            lines.pop();
-        } else {
-            this.buf = lines.pop() || null;
-        }
+        // StringDecoder keeps incomplete multi-byte sequences until the next chunk.
+        const text = this.buf + (typeof chunk === 'string' ? chunk : this.decoder.write(chunk));
+        const lines = text.split('\n');
+        this.buf = lines.pop() ?? '';
         lines.forEach(line => this.tryHandleLine(line));
     }
 
-    private handleSourceError(err: unknown) {
+    private finish(failure?: { err: unknown }) {
         if (this.closed) {
             return;
         }
         this.closed = true;
-        this.handleError(err);
-        if (this.reject) {
-            this.reject(err);
+        const tail = this.buf + this.decoder.end();
+        this.buf = '';
+        if (tail !== '') {
+            this.tryHandleLine(tail);
+        }
+        this.tryHandleLine(null);
+        if (failure) {
+            this.failure = failure;
+            this.handleError(failure.err);
+        }
+        this.settle();
+    }
+
+    private settle() {
+        if (this.failure) {
+            this.reject?.(this.failure.err);
+        } else {
+            this.resolve?.(this.result);
         }
     }
 

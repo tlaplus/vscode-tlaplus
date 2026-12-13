@@ -364,12 +364,17 @@ export class TlaDocumentSymbolsProvider implements vscode.DocumentSymbolProvider
                 stdoutData += data.toString();
             });
 
-            // Wait for process to complete
-            const exitCode = await new Promise<number>((resolve) => {
-                processInfo.process.on('close', (code) => {
-                    resolve(code ?? 1);
-                });
-            });
+            // Wait for the process to complete and for its output to be fully read
+            const [exitCode] = await Promise.all([
+                new Promise<number>((resolve) => {
+                    processInfo.process.on('close', (code) => {
+                        resolve(code ?? 1);
+                    });
+                }),
+                new Promise<void>((resolve) => {
+                    processInfo.mergedOutput.once('end', resolve);
+                })
+            ]);
 
             if (exitCode !== 0) {
                 sanyOutChannel.appendLine(`XML exporter failed with exit code ${exitCode}`);

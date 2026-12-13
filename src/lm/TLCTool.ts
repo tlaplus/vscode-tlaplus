@@ -1,10 +1,31 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
+import { Readable } from 'stream';
+import { ProcessOutputHandler } from '../outputHandler';
 import { runTlc, stopProcess, ToolProcessInfo } from '../tla2tools';
 import { getSpecFiles, mapTlcOutputLine, outChannel } from '../commands/checkModel';
 import { CFG_TLC_STATISTICS_TYPE, ShareOption } from '../commands/tlcStatisticsCfg';
 import { exists } from '../common';
 import { SpecFiles } from '../model/check';
+
+/**
+ * Collects the non-blank lines of TLC output, mapped for display, for a tool reply.
+ */
+export class TlcOutputCollector extends ProcessOutputHandler<string[]> {
+    constructor(source: Readable) {
+        super(source, []);
+    }
+
+    protected handleLine(line: string | null): void {
+        if (line === null || line.trim() === '') {
+            return;
+        }
+        const cleanedLine = mapTlcOutputLine(line);
+        if (cleanedLine !== undefined) {
+            this.result.push(cleanedLine);
+        }
+    }
+}
 
 export interface FileParameter {
 	fileName: string;
@@ -153,8 +174,6 @@ async function runTLC(
     // Bind to output channel for display in VS Code output view.
     outChannel.bindTo(procInfo);
 
-    // Create output collector
-    const outputLines: string[] = [];
     let cancelled = false;
     const disposeCancellation = token.onCancellationRequested(() => {
         cancelled = true;
@@ -166,36 +185,19 @@ async function runTLC(
         return immediateCancellation;
     }
 
-    // Return a promise that resolves when the process completes.
-    return new Promise<vscode.LanguageModelToolResult>((resolve) => {
-        // Custom handler for capturing output
-        const stdoutHandler = (data: Buffer) => {
-            const str = data.toString();
-            const lines = str.split('\n');
-            for (const line of lines) {
-                if (line.trim() !== '') {
-                    const cleanedLine = mapTlcOutputLine(line);
-                    if (cleanedLine !== undefined) {
-                        outputLines.push(cleanedLine);
-                    }
-                }
-            }
-        };
-
-        // Add event listener to capture merged output
-        procInfo.mergedOutput.on('data', stdoutHandler);
-
-        // Listen for process completion
-        procInfo.process.on('close', (code) => {
-            disposeCancellation.dispose();
-            const result = new vscode.LanguageModelToolResult([
-                new vscode.LanguageModelTextPart(
-                    cancelled
-                        ? `Model checking cancelled for ${input.fileName}.`
-                        : `Model check completed with exit code ${code}.\n\nOutput:\n${outputLines.join('\n')}`
-                )
-            ]);
-            resolve(result);
-        });
+    // Wait for the process to complete and for its output to be fully read.
+    const collector = new TlcOutputCollector(procInfo.mergedOutput);
+    const [code, outputLines] = await Promise.all([
+        new Promise<number | null>(resolve => procInfo.process.on('close', resolve)),
+        collector.readAll()
+    ]).finally(() => {
+        disposeCancellation.dispose();
     });
+    return new vscode.LanguageModelToolResult([
+        new vscode.LanguageModelTextPart(
+            cancelled
+                ? `Model checking cancelled for ${input.fileName}.`
+                : `Model check completed with exit code ${code}.\n\nOutput:\n${outputLines.join('\n')}`
+        )
+    ]);
 }
