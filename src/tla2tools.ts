@@ -480,7 +480,9 @@ export async function findLatestTraceFile(
         const files = await fsp.readdir(traceDir);
         // Match files with pattern: {modelName}_trace_T{timestamp}_F{fp}_W{workers}_Mbfs.tlc
         // Timestamp format YYYY-MM-DD_HH-MM-SS comes from buildTraceFilePath()
-        const tracePattern = new RegExp(`^${modelName}_trace_T(\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2})_F\\d+_W\\d+_Mbfs\\.tlc$`);
+        const tracePattern = new RegExp(
+            `^${modelName}_trace_T(\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2})` +
+            '_F\\d+_W(?:\\d+|[aA][uU][tT][oO])_Mbfs\\.tlc$');
         const traceFiles = files
             .map(file => ({ file, match: file.match(tracePattern) }))
             .filter(({ match }) => match !== null)
