@@ -8,7 +8,7 @@ interface CoverageFileDeletedProps {
 
 export const CoverageFileDeleted: React.FC<CoverageFileDeletedProps> = ({ fileName }) => {
     const handleOpenFile = () => {
-        vscode.executeCommand('tlaplus.coverage.visualize');
+        vscode.postMessage({ type: 'visualize' });
     };
 
     return (

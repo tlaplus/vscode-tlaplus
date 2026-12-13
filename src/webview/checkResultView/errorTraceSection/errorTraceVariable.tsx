@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { CollectionValue } from '../../../model/check';
+import { CollectionValue } from '../model';
 import { vscode } from '../vscode';
 import { ErrorTraceSettings } from './errorTrace';
 import Ansi from '@cocalc/ansi-to-react';

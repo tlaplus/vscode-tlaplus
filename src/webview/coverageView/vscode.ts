@@ -1,4 +1,5 @@
 import { WebviewApi } from 'vscode-webview';
+import type { CoverageViewRequest } from '../../model/webviewProtocol';
 
 /**
  * A utility wrapper around the acquireVsCodeApi() function that enables
@@ -21,9 +22,9 @@ class VSCodeApiWrapper {
     /**
      * Post a message (i.e. send arbitrary data) to the extension.
      *
-     * @param message Arbitrary data (must be JSON serializable) to send to the extension
+     * @param message Message to send to the extension
      */
-    public postMessage(message: unknown) {
+    public postMessage(message: CoverageViewRequest) {
         if (this.vsCodeApi) {
             this.vsCodeApi.postMessage(message);
         }
@@ -55,20 +56,6 @@ class VSCodeApiWrapper {
             localStorage.setItem('vscodeState', JSON.stringify(newState));
             return newState;
         }
-    }
-
-    /**
-     * Execute a command in VS Code.
-     *
-     * @param command The command identifier to execute
-     * @param args Optional arguments for the command
-     */
-    public executeCommand(command: string, ...args: unknown[]) {
-        this.postMessage({
-            type: 'command',
-            command,
-            args
-        });
     }
 }
 

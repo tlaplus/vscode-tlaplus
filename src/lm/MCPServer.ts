@@ -54,6 +54,17 @@ export class ArticleValidationError extends Error {
     }
 }
 
+const FILE_ENCODINGS = [
+    'utf-8', 'utf8', 'utf16le', 'utf-16le', 'ucs2', 'ucs-2', 'latin1', 'binary', 'ascii', 'base64', 'base64url', 'hex'
+] as const satisfies readonly BufferEncoding[];
+
+// Node accepts encoding names in any case ('UTF-8'), so normalize before matching.
+// An empty string means no preference, so it falls back to the default.
+const fileEncoding = z.preprocess(
+    v => typeof v === 'string' ? v.toLowerCase() || undefined : v,
+    z.enum(FILE_ENCODINGS).optional()
+);
+
 
 // A setting can hold any JSON value, and Node binds every interface for a host
 // that is not a string, or is empty. So only a non-empty string is taken as the host.
@@ -990,7 +1001,7 @@ export class MCPServer implements vscode.Disposable {
                     // eslint-disable-next-line max-len
                     fileName: z.string().describe('The absolute path to the file to read. Must be within the VSCode or Cursor workspace.'),
                     // eslint-disable-next-line max-len
-                    encoding: z.string().optional().describe('The encoding to use when reading the file. Defaults to utf-8.')
+                    encoding: fileEncoding.optional().describe('The encoding to use when reading the file. Defaults to utf-8.')
                 },
                 async ({ fileName, encoding = 'utf-8' }) => {
                     try {
@@ -1034,7 +1045,7 @@ export class MCPServer implements vscode.Disposable {
                         // Read the file contents
                         const fileContent = await fs.promises.readFile(
                             validatedPath,
-                            { encoding: encoding as BufferEncoding }
+                            { encoding }
                         );
 
                         // Return structured JSON with metadata and content separated
@@ -1076,7 +1087,7 @@ export class MCPServer implements vscode.Disposable {
                     // eslint-disable-next-line max-len
                     content: z.string().describe('The content to write to the file.'),
                     // eslint-disable-next-line max-len
-                    encoding: z.string().optional().describe('The encoding to use when writing the file. Defaults to utf-8.'),
+                    encoding: fileEncoding.optional().describe('The encoding to use when writing the file. Defaults to utf-8.'),
                     // eslint-disable-next-line max-len
                     createDirectories: z.boolean().optional().describe('Whether to create parent directories if they do not exist. Defaults to false.')
                 },
@@ -1117,7 +1128,7 @@ export class MCPServer implements vscode.Disposable {
 
                         // Check content size to prevent writing very large files
                         const maxContentSize = 10 * 1024 * 1024; // 10MB limit
-                        const contentBuffer = Buffer.from(content, encoding as BufferEncoding);
+                        const contentBuffer = Buffer.from(content, encoding);
                         if (contentBuffer.length > maxContentSize) {
                             return {
                                 content: [{
@@ -1129,7 +1140,7 @@ export class MCPServer implements vscode.Disposable {
                         }
 
                         // Write the file
-                        await fs.promises.writeFile(validatedPath, content, { encoding: encoding as BufferEncoding });
+                        await fs.promises.writeFile(validatedPath, content, { encoding });
 
                         // Get file stats after writing
                         const stat = await fs.promises.stat(validatedPath);

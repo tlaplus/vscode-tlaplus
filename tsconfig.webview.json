@@ -6,7 +6,8 @@
 		"lib": ["ES2020", "DOM"],
 		"outDir": "out",
 		"sourceMap": true,
+		"esModuleInterop": true,
 		"strict": true
 	},
-	"exclude": ["node_modules/", ".vscode-test", ".vscode-test-web"]
+	"include": ["src/webview/**/*"]
 }

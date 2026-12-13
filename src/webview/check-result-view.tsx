@@ -1,11 +1,12 @@
 import * as React from 'react';
 import { createRoot } from 'react-dom/client';
-import { ModelCheckResult } from '../model/check';
+import { ModelCheckResult } from './checkResultView/model';
 import { ErrorTraceSection } from './checkResultView/errorTraceSection';
 import { HeaderSection } from './checkResultView/headerSection';
 import { OutputSection } from './checkResultView/outputSection';
 import { StatsSection } from './checkResultView/statsSection';
 import { vscode } from './checkResultView/vscode';
+import type { CheckResultViewUpdate, Wire } from '../model/webviewProtocol';
 
 import '@vscode/codicons/dist/codicon.css';
 
@@ -26,7 +27,7 @@ function render(checkResult: ModelCheckResult) {
 }
 
 window.addEventListener('message',
-    (event) => {
+    (event: MessageEvent<Wire<CheckResultViewUpdate>>) => {
         if (JSON.stringify(vscode.getState()) === JSON.stringify(event.data.checkResult)) {
             return;
         }

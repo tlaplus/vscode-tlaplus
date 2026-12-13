@@ -1,10 +1,13 @@
 import { vsCodeApi } from '../common/vscode_api';
+import type { CheckResultViewRequest } from '../../model/webviewProtocol';
+import type { Position } from './model';
 
+const post = (message: CheckResultViewRequest) => vsCodeApi.postMessage(message);
 
 class VSCodeWrapper {
 
-    public openFile(filePath: string, location: unknown) {
-        vsCodeApi.postMessage({
+    public openFile(filePath: string, location: Position) {
+        post({
             command: 'openFile',
             filePath,
             location
@@ -12,51 +15,51 @@ class VSCodeWrapper {
     }
 
     public stopProcess() {
-        vsCodeApi.postMessage({
+        post({
             command: 'stop'
         });
     }
 
     public checkAgain() {
-        vsCodeApi.postMessage({
+        post({
             command: 'runAgain'
         });
     }
 
     public showTlcOutput() {
-        vsCodeApi.postMessage({
+        post({
             command: 'showTlcOutput'
         });
     }
 
     public debugCounterexample() {
-        vsCodeApi.postMessage({
+        post({
             command: 'debugCounterexample'
         });
     }
 
     public openAIChat() {
-        vsCodeApi.postMessage({
+        post({
             command: 'openAIChat'
         });
     }
 
     public showVariableValue(id: number) {
-        vsCodeApi.postMessage({
+        post({
             command: 'showVariableValue',
             valueId: id
         });
     }
 
     public showInfoMessage(text: string) {
-        vsCodeApi.postMessage({
+        post({
             command: 'showInfoMessage',
             text: text
         });
     }
 
     public showErrorMessage(text: string) {
-        vsCodeApi.postMessage({
+        post({
             command: 'showErrorMessage',
             text: text
         });

@@ -1,6 +1,6 @@
 import { VscodeDivider, VscodeTabs } from '@vscode-elements/react-elements';
 import * as React from 'react';
-import { ModelCheckResult } from '../../../model/check';
+import { ModelCheckResult } from '../model';
 import { EmptyLine } from '../common';
 import { CoverageStats } from './coverageStats';
 import { StatesStats } from './statesStats';

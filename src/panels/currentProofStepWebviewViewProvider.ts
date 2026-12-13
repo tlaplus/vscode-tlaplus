@@ -3,7 +3,7 @@ import { TlapsConfigChanged, TlapsProofStepDetails } from '../model/tlaps';
 import { getNonce } from './utilities/getNonce';
 import { getUri } from './utilities/getUri';
 import { revealFile } from './utilities/workspace';
-import { Location } from 'vscode-languageclient';
+import { ProofStepViewRequest, ProofStepViewUpdate } from '../model/webviewProtocol';
 import { ProofStateIcons, proofStateIcons, proofStateNames } from '../tlaps';
 
 export class CurrentProofStepWebviewViewProvider implements vscode.WebviewViewProvider {
@@ -30,8 +30,7 @@ export class CurrentProofStepWebviewViewProvider implements vscode.WebviewViewPr
         this.view.webview.onDidReceiveMessage(message => this.onMessage(message));
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    private onMessage(message: any) {
+    private onMessage(message: ProofStepViewRequest) {
         switch (message.command) {
             case 'initialized': {
                 // Resend messages that were attempted before the view initialized.
@@ -42,7 +41,7 @@ export class CurrentProofStepWebviewViewProvider implements vscode.WebviewViewPr
                 return;
             }
             case 'showLocation': {
-                const location = message.location as Location;
+                const location = message.location;
                 const uri = vscode.Uri.parse(location.uri);
                 revealFile(
                     uri.fsPath,
@@ -53,7 +52,8 @@ export class CurrentProofStepWebviewViewProvider implements vscode.WebviewViewPr
                 return;
             }
             default:
-                console.log('unknown message from webview: ', message);
+                message satisfies never;
+                console.warn('Unknown message from proof step webview:', message);
         }
     }
 
@@ -63,10 +63,7 @@ export class CurrentProofStepWebviewViewProvider implements vscode.WebviewViewPr
     }
 
     private tryPostTlapsConfigChanged(tlapsConfigChanged: TlapsConfigChanged) {
-        this.view?.webview.postMessage({
-            command: 'tlapsConfigChanged',
-            details: tlapsConfigChanged
-        });
+        this.postUpdate({ command: 'tlapsConfigChanged', details: tlapsConfigChanged });
     }
 
     public showProofStepDetails(tlapsProofStepDetails: TlapsProofStepDetails | null) {
@@ -75,10 +72,11 @@ export class CurrentProofStepWebviewViewProvider implements vscode.WebviewViewPr
     }
 
     private tryPostTlapsProofStepDetails(tlapsProofStepDetails: TlapsProofStepDetails | null) {
-        this.view?.webview.postMessage({
-            command: 'tlapsProofStepDetails',
-            details: tlapsProofStepDetails
-        });
+        this.postUpdate({ command: 'tlapsProofStepDetails', details: tlapsProofStepDetails });
+    }
+
+    private postUpdate(update: ProofStepViewUpdate) {
+        this.view?.webview.postMessage(update);
     }
 
     private makeHtml(webview: vscode.Webview) {

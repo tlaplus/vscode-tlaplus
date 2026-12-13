@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { CollectionValue, ErrorTraceItem } from '../../../model/check';
+import { CollectionValue, ErrorTraceItem } from '../model';
 import { CodeRangeLink } from '../common';
 import { ErrorTraceVariable } from './errorTraceVariable';
 import { VscodeTreeItem } from '@vscode-elements/react-elements';

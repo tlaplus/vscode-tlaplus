@@ -4,7 +4,7 @@ import { ProofStatusIcon } from '../proofStatusIcon';
 
 interface StepCountsI { label: string; counts: CountByStepStatus }
 export const StepCounts = React.memo(({ label, counts }: StepCountsI) => {
-    const states = [
+    const states: (keyof CountByStepStatus)[] = [
         'proved',
         'failed',
         'missing',

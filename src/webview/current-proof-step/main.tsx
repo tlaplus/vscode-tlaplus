@@ -1,12 +1,13 @@
 import * as React from 'react';
 import { createRoot } from 'react-dom/client';
-import { TlapsConfigChanged, TlapsProofObligationState, TlapsProofStepDetails } from '../../model/tlaps.ts';
-import { Obligation } from './obligation/index.tsx';
-import { StepCounts } from './stepCounts/index.tsx';
+import { TlapsConfigChanged, TlapsProofObligationState, TlapsProofStepDetails } from '../../model/tlaps';
+import { Obligation } from './obligation/index';
+import { StepCounts } from './stepCounts/index';
 import { VSCodeLink } from '../checkResultView/common';
-import { vscodeClient } from './vscode_client.ts';
-import { ProofStatusIcon } from './proofStatusIcon/index.tsx';
+import { vscodeClient } from './vscode_client';
+import { ProofStatusIcon } from './proofStatusIcon/index';
 import '@vscode/codicons/dist/codicon.css';
+import type { ProofStepViewUpdate } from '../../model/webviewProtocol';
 
 interface CurrentProofStepViewAppI {
     config: TlapsConfigChanged | null,
@@ -97,14 +98,19 @@ function render() {
     root.render(<CurrentProofStepViewApp config={tlapsConfigChanged} details={tlapsProofStepDetails} />);
 }
 
-window.addEventListener('message', event => {
-    if (event.data.command === 'tlapsProofStepDetails') {
-        tlapsProofStepDetails = event.data.details;
-        render();
-    } else if (event.data.command === 'tlapsConfigChanged') {
-        tlapsConfigChanged = event.data.details;
-        render();
+window.addEventListener('message', (event: MessageEvent<ProofStepViewUpdate>) => {
+    const message = event.data;
+    switch (message.command) {
+        case 'tlapsProofStepDetails':
+            tlapsProofStepDetails = message.details;
+            break;
+        case 'tlapsConfigChanged':
+            tlapsConfigChanged = message.details;
+            break;
+        default:
+            message satisfies never;
     }
+    render();
 });
 
 window.addEventListener('load', () => {

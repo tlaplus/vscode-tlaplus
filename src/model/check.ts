@@ -25,25 +25,27 @@ export enum CheckStatus {
     Finished
 }
 
-const STATUS_NAMES = new Map<CheckStatus, string>();
-STATUS_NAMES.set(CheckStatus.NotStarted, 'Not started');
-STATUS_NAMES.set(CheckStatus.Starting, 'Starting');
-STATUS_NAMES.set(CheckStatus.SanyParsing, 'SANY parsing');
-STATUS_NAMES.set(CheckStatus.SanyFinished, 'SANY finished');
-STATUS_NAMES.set(CheckStatus.InitialStatesComputing, 'Computing initial states');
-STATUS_NAMES.set(CheckStatus.SuccessorStatesComputing, 'Computing reachable states');
-STATUS_NAMES.set(CheckStatus.Checkpointing, 'Checkpointing');
-STATUS_NAMES.set(CheckStatus.CheckingLiveness, 'Checking liveness');
-STATUS_NAMES.set(CheckStatus.CheckingLivenessFinal, 'Checking final liveness');
-STATUS_NAMES.set(CheckStatus.ServerRunning, 'Master waiting for workers');
-STATUS_NAMES.set(CheckStatus.WorkersRegistered, 'Workers connected');
-STATUS_NAMES.set(CheckStatus.Finished, 'Finished');
+const STATUS_NAMES: Record<CheckStatus, string> = {
+    [CheckStatus.NotStarted]: 'Not started',
+    [CheckStatus.Starting]: 'Starting',
+    [CheckStatus.SanyParsing]: 'SANY parsing',
+    [CheckStatus.SanyFinished]: 'SANY finished',
+    [CheckStatus.InitialStatesComputing]: 'Computing initial states',
+    [CheckStatus.SuccessorStatesComputing]: 'Computing reachable states',
+    [CheckStatus.Checkpointing]: 'Checkpointing',
+    [CheckStatus.CheckingLiveness]: 'Checking liveness',
+    [CheckStatus.CheckingLivenessFinal]: 'Checking final liveness',
+    [CheckStatus.ServerRunning]: 'Master waiting for workers',
+    [CheckStatus.WorkersRegistered]: 'Workers connected',
+    [CheckStatus.Finished]: 'Finished',
+};
 
-const STATE_NAMES = new Map<CheckState, string>();
-STATE_NAMES.set(CheckState.Running, 'Running');
-STATE_NAMES.set(CheckState.Success, 'Success');
-STATE_NAMES.set(CheckState.Error, 'Errors');
-STATE_NAMES.set(CheckState.Stopped, 'Stopped');
+const STATE_NAMES: Record<CheckState, string> = {
+    [CheckState.Running]: 'Running',
+    [CheckState.Success]: 'Success',
+    [CheckState.Error]: 'Errors',
+    [CheckState.Stopped]: 'Stopped',
+};
 
 const VALUE_FORMAT_LENGTH_THRESHOLD = 30;
 
@@ -496,7 +498,7 @@ export class ModelCheckResult {
 
     constructor(
         readonly source: ModelCheckResultSource,
-        readonly specFiles: SpecFiles | unknown,
+        readonly specFiles: SpecFiles | undefined,
         readonly showFullOutput: boolean,
         readonly state: CheckState,
         readonly status: CheckStatus,
@@ -555,19 +557,11 @@ export class ModelCheckResult {
 }
 
 function getStateName(state: CheckState): string {
-    const name = STATE_NAMES.get(state);
-    if (typeof name !== 'undefined') {
-        return name;
-    }
-    throw new Error(`Name not defined for check state ${state}`);
+    return STATE_NAMES[state];
 }
 
 export function getStatusName(status: CheckStatus): string {
-    const name = STATUS_NAMES.get(status);
-    if (name) {
-        return name;
-    }
-    throw new Error(`Name not defined for check status ${status}`);
+    return STATUS_NAMES[status];
 }
 
 /**

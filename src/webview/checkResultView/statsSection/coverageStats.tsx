@@ -7,7 +7,7 @@ import {
     VscodeTableRow
 } from '@vscode-elements/react-elements';
 import * as React from 'react';
-import { CoverageItem } from '../../../model/check';
+import { CoverageItem } from '../model';
 import { CodeRangeLink, DataGridCellDefault, DataGridCellHeader } from '../common';
 
 interface CoverageStatsI {stats: CoverageItem[]}

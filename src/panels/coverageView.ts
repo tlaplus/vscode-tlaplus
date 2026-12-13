@@ -4,6 +4,8 @@ import * as path from 'path';
 import { getNonce } from './utilities/getNonce';
 import { getUri } from './utilities/getUri';
 import { CoverageData } from '../model/coverage';
+import { CoverageViewRequest, CoverageViewUpdate } from '../model/webviewProtocol';
+import { CMD_VISUALIZE_COVERAGE } from '../commands/visualizeCoverage';
 import { parseNDJSON } from '../parsers/ndjson';
 
 export class CoverageViewPanel {
@@ -85,7 +87,7 @@ export class CoverageViewPanel {
 
         this.fileWatcher.onDidDelete(() => {
             vscode.window.showWarningMessage('Coverage file was deleted');
-            this.panel.webview.postMessage({ type: 'fileDeleted' });
+            this.postUpdate({ type: 'fileDeleted' });
         }, undefined, this.disposables);
     }
 
@@ -100,28 +102,28 @@ export class CoverageViewPanel {
                 lastUpdated: new Date()
             };
 
-            this.panel.webview.postMessage({
-                type: 'update',
-                data: coverageData
-            });
+            this.postUpdate({ type: 'update', data: coverageData });
         } catch (error) {
             vscode.window.showErrorMessage(`Failed to read coverage file: ${error}`);
         }
     }
 
-    private handleMessage(message: { type: string; command?: string; args?: unknown[] }): void {
+    private postUpdate(update: CoverageViewUpdate): void {
+        this.panel.webview.postMessage(update);
+    }
+
+    private handleMessage(message: CoverageViewRequest): void {
         switch (message.type) {
             case 'ready':
-                this.loadAndSendData();
-                break;
             case 'refresh':
                 this.loadAndSendData();
                 break;
-            case 'command':
-                if (message.command) {
-                    vscode.commands.executeCommand(message.command, ...(message.args || []));
-                }
+            case 'visualize':
+                vscode.commands.executeCommand(CMD_VISUALIZE_COVERAGE);
                 break;
+            default:
+                message satisfies never;
+                console.warn('Unknown message from coverage webview:', message);
         }
     }
 
