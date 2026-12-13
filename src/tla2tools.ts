@@ -71,17 +71,16 @@ export class ToolProcessInfo {
         if (process.stderr && typeof process.stderr.pipe === 'function') {
             process.stderr.pipe(this.mergedOutput, { end: false });
         }
-        // Close merged stream when process ends
-        // Attach listener before checking exit status to avoid race
+        // End the merged stream on 'close', not 'exit': 'exit' can fire while stdout/stderr
+        // still hold unread data, and ending early drops the tail of the tool's output.
+        // 'close' fires only after both stdio streams have closed, i.e. every chunk has
+        // already been piped into mergedOutput.
         const endMerged = () => this.mergedOutput.end();
-        process.once('exit', endMerged);
         process.once('close', endMerged);
-        // If the process already exited before listeners are attached, defer to the
-        // next event-loop "check" phase (setImmediate) so the current stack finishes
-        // and late subscribers can still observe the merged stream's `end` event.
+        // If stdio is already closed, 'close' may have been emitted before this listener
+        // was attached. Defer to setImmediate so late subscribers still observe `end`.
         // Calling end() twice is safe because PassThrough ignores subsequent calls.
-        // cf. https://nodejs.org/en/learn/asynchronous-work/event-loop-timers-and-nexttick#processnexttick-vs-setimmediate
-        if (process.exitCode !== null) {
+        if ([process.stdout, process.stderr].every(s => !s || s.closed)) {
             setImmediate(endMerged);
         }
     }

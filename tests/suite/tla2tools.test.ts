@@ -1,6 +1,10 @@
 import * as assert from 'assert';
 import * as path from 'path';
+import { ChildProcess } from 'child_process';
+import { EventEmitter } from 'events';
+import { PassThrough } from 'stream';
 import {
+    ToolProcessInfo,
     buildJavaOptions,
     buildTlcOptions,
     buildPlusCalOptions,
@@ -10,6 +14,36 @@ import {
 } from '../../src/tla2tools';
 
 suite('TLA+ Tools Test Suite', () => {
+
+    test('Keeps output written after the process exits but before stdio closes', async () => {
+        // Node may emit 'exit' while stdout/stderr still hold unread data; output must
+        // only be considered complete once the child emits 'close'.
+        const child = Object.assign(new EventEmitter(), {
+            stdout: new PassThrough(),
+            stderr: new PassThrough(),
+            exitCode: null as number | null
+        });
+        const procInfo = new ToolProcessInfo('tool', child as unknown as ChildProcess);
+        let output = '';
+        procInfo.mergedOutput.on('data', chunk => { output += String(chunk); });
+        const ended = new Promise<void>((resolve, reject) => {
+            procInfo.mergedOutput.once('end', resolve);
+            procInfo.mergedOutput.once('error', reject);
+        });
+
+        child.stdout.write('head\n');
+        child.exitCode = 0;
+        child.emit('exit', 0, null);
+        child.stdout.write('tail\n');
+        child.stderr.write('err\n');
+        child.stdout.end();
+        child.stderr.end();
+        await new Promise(resolve => setImmediate(resolve));
+        child.emit('close', 0, null);
+        await ended;
+
+        assert.strictEqual(output, 'head\ntail\nerr\n');
+    });
 
     test('Builds PlusCal options with no custom settings', async () => {
         assert.deepEqual(
