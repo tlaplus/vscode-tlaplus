@@ -159,10 +159,11 @@ export class TlaCompletionItemProvider implements vscode.CompletionItemProvider 
             return new vscode.CompletionList(TLA_OPERATOR_ITEMS, false);
         }
         const docInfo = this.docInfos.get(document.uri);
-        const symbols = docInfo.symbols || [];
+        const inPlusCal = docInfo.isPlusCalAt(position);
+        const symbols = inPlusCal ? docInfo.symbols.concat(docInfo.plusCalSymbols) : docInfo.symbols;
         const symbolInfos = symbols.map(s => new vscode.CompletionItem(s.name, mapKind(s.kind)));
         let items = TLA_INNER_ITEMS.concat(symbolInfos);
-        if (!docInfo.isPlusCalAt(position)) {
+        if (!inPlusCal) {
             const isProofStep = /^\s*<\d+>[<>\d.a-zA-Z]*\s+[a-zA-Z]*$/g.test(prevText);
             const isNewLine = /^\s*[a-zA-Z]*$/g.test(prevText);
             if (isProofStep) {
