@@ -572,6 +572,53 @@ suite('TLA Symbols Provider Test Suite', () => {
         ]);
     });
 
+    test('Keeps the first PlusCal algorithm when a file has two', () => {
+        return assertSymbols(doc, [
+            '---- MODULE a ----',
+            '(* --algorithm x',
+            'define',
+            '  DX == 1',
+            'end define',
+            'begin',
+            '  skip;',
+            'end algorithm; *)',
+            '====',
+            '---- MODULE b ----',
+            '(* --algorithm y',
+            'define',
+            '  DY == 2',
+            'end define',
+            'begin',
+            '  skip;',
+            'end algorithm; *)',
+            '===='
+        ], [
+            symModule('a', loc(doc.uri, range(0, 0, 8, 4))),
+            symModule('b', loc(doc.uri, range(9, 0, 17, 4))),
+            symPlusCal('x', loc(doc.uri, range(1, 0, 7, 17))),
+            symField('DX', 'x', loc(doc.uri, range(3, 2, 3, 9)))
+        ]);
+    });
+
+    test('Keeps the PlusCal algorithm when a later comment mentions --algorithm', () => {
+        return assertSymbols(doc, [
+            '---- MODULE m ----',
+            '(* --algorithm alg',
+            'define',
+            '  D == 1',
+            'end define',
+            'begin',
+            '  skip;',
+            'end algorithm; *)',
+            '(* See the --algorithm translator notes *)',
+            '===='
+        ], [
+            symModule('m', loc(doc.uri, range(0, 0, 9, 4))),
+            symPlusCal('alg', loc(doc.uri, range(1, 0, 7, 17))),
+            symField('D', 'alg', loc(doc.uri, range(3, 2, 3, 8)))
+        ]);
+    });
+
     test('Uses default name for PlusCal algorithm', () => {
         return assertSymbols(doc, [
             '(* --algorithm',       // No name provided

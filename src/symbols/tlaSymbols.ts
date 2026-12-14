@@ -212,7 +212,7 @@ class ParsingContext {
             return false;
         }
         const algorithm = new ModuleContext(rootSymbol);
-        this.algorithm = algorithm;
+        this.algorithm ??= algorithm;
         this.scope = { kind: 'plusCal', algorithm, enclosing: this.scope, commentDepth: netCommentDepth(line.text) };
         if (this.scope.commentDepth <= 0) {
             this.endPlusCal(line.range.end);
