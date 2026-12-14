@@ -522,6 +522,56 @@ suite('TLA Symbols Provider Test Suite', () => {
         ]);
     });
 
+    test('Finds PlusCal algorithm inside a module', () => {
+        return assertSymbols(doc, [
+            '---- MODULE foo ----',
+            'A == 1',
+            '(* --algorithm bar',
+            'define',
+            '  Baz == 39',
+            'end define',
+            'begin',
+            '  skip;',
+            'end algorithm; *)',
+            'C == 2',
+            '===='
+        ], [
+            symModule('foo', loc(doc.uri, range(0, 0, 10, 4))),
+            symField('A', 'foo', loc(doc.uri, range(1, 0, 1, 6))),
+            symField('C', 'foo', loc(doc.uri, range(9, 0, 9, 6))),
+            symPlusCal('bar', loc(doc.uri, range(2, 0, 8, 17))),
+            symField('Baz', 'bar', loc(doc.uri, range(4, 2, 4, 11)))
+        ]);
+    });
+
+    test('Ends C-syntax PlusCal algorithm inside a module where its comment closes', () => {
+        return assertSymbols(doc, [
+            '---- MODULE foo ----',
+            '(* --algorithm bar {',
+            '  { skip; }',
+            '} *)',
+            'C == 2',
+            '===='
+        ], [
+            symModule('foo', loc(doc.uri, range(0, 0, 5, 4))),
+            symField('C', 'foo', loc(doc.uri, range(4, 0, 4, 6))),
+            symPlusCal('bar', loc(doc.uri, range(1, 0, 3, 4)))
+        ]);
+    });
+
+    test('Ends PlusCal algorithm at a comment close on its own line', () => {
+        return assertSymbols(doc, [
+            '(* --algorithm bar {',
+            '  { skip; (* a nested comment *) }',
+            '}',
+            '*)',
+            'C == 2'
+        ], [
+            symField('C', ROOT_CONTAINER_NAME, loc(doc.uri, range(4, 0, 4, 6))),
+            symPlusCal('bar', loc(doc.uri, range(0, 0, 3, 2)))
+        ]);
+    });
+
     test('Uses default name for PlusCal algorithm', () => {
         return assertSymbols(doc, [
             '(* --algorithm',       // No name provided
@@ -597,7 +647,8 @@ function assertDocSymbols(
     docInfos: TlaDocumentInfos,
     expectSymbols: vscode.SymbolInformation[]
 ) {
-    const docSymbolsList = docInfos.get(docUri).symbols;
+    const docInfo = docInfos.get(docUri);
+    const docSymbolsList = docInfo.symbols.concat(docInfo.plusCalSymbols);
     expectSymbols.forEach((expSymbol) => {
         const symbol = docSymbolsList.find(s => s.name === expSymbol.name);
         assert.ok(symbol);

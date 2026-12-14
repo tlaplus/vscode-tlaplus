@@ -6,6 +6,8 @@ import { TlaCompletionItemProvider, TLA_CONSTANTS, TLA_STARTING_KEYWORDS, TLA_PR
     resolveOperatorCompletion } from '../../../src/completions/tlaCompletions';
 import { parseDocInfo, replaceDocContents } from '../document';
 import { assertCompletion, assertSymbolClass, createTestDocInfos } from './completion';
+import { TlaDocumentInfos } from '../../../src/model/documentInfo';
+import { TlaDocumentSymbolsProvider } from '../../../src/symbols/tlaSymbols';
 
 const EXPECT_NOTHING = 0;
 const EXPECT_STARTING_KEYWORDS = 1;
@@ -111,6 +113,31 @@ suite('TLA Completions Provider Test Suite', () => {
         return assertCompletions(doc, [
             '\\ e${q}'
         ], EXPECT_INNER_CLASS);
+    });
+
+    test('Offers PlusCal definitions and no TLA+ block keywords inside an algorithm in a module', async () => {
+        const docInfo = parseDocInfo([
+            '---- MODULE foo ----',
+            '(* --algorithm bar',
+            'define',
+            '  Baz == 39',
+            'end define',
+            'begin',
+            '  ${B}',
+            'end algorithm; *)',
+            '===='
+        ]);
+        await replaceDocContents(doc, docInfo.lines.join('\n'));
+        const docInfos = new TlaDocumentInfos();
+        const tokenSrc = new vscode.CancellationTokenSource();
+        await new TlaDocumentSymbolsProvider(docInfos).provideDocumentSymbols(doc, tokenSrc.token);
+        const completions = await new TlaCompletionItemProvider(docInfos).provideCompletionItems(
+            doc, docInfo.position, tokenSrc.token,
+            { triggerKind: vscode.CompletionTriggerKind.TriggerCharacter, triggerCharacter: docInfo.char });
+        const labels = (completions?.items ?? [])
+            .map(item => typeof item.label === 'string' ? item.label : item.label.label);
+        assert.ok(labels.includes('Baz'), `Expected the PlusCal definition Baz in: ${labels.join(', ')}`);
+        assert.deepStrictEqual(labels.filter(label => TLA_STARTING_KEYWORDS.includes(label)), []);
     });
 
     test('Completes std modules after EXTENDS', () => {
