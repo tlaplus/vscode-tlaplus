@@ -34,7 +34,8 @@ import { TLADocumentSymbolProvider } from '../symbols/tlaSymbols';
 import { parseSpec, transpilePlusCal } from '../commands/parseModule';
 import { TlaDocumentInfos } from '../model/documentInfo';
 import { JarFileSystemProviderHandle, acquireJarFileSystemProvider } from '../JarFileSystemProvider';
-import { getSpecFiles, mapTlcOutputLine, outChannel } from '../commands/checkModel';
+import { getSpecFiles, outChannel } from '../commands/checkModel';
+import { TlcOutputCollector } from './TLCTool';
 import { runTlc, extractFingerprintFromTrace } from '../tla2tools';
 import { CFG_TLC_STATISTICS_TYPE, ShareOption } from '../commands/tlcStatisticsCfg';
 import { getDiagnostic } from '../main';
@@ -1711,101 +1712,75 @@ export class MCPServer implements vscode.Disposable {
             // Bind to output channel for display in VS Code output view
             outChannel.bindTo(procInfo);
 
-            // Use a proper promise to wait for process completion
-            return await new Promise<{
-                content: { type: 'text'; text: string; }[];
-            }>(resolve => {
-                // Create output collector for MCP response
-                const outputLines: string[] = [];
+            // Collect text output for the MCP response; listeners on the same stream coexist
+            const collector = new TlcOutputCollector(procInfo.mergedOutput);
+            const exitCode = new Promise<number | null>(resolve => procInfo.process.on('close', resolve));
+            // Create parser to update the webview with structured results
+            const stdoutParser = new TlcModelCheckerStdoutParser(
+                ModelCheckResultSource.Process,
+                procInfo.mergedOutput,
+                specFiles,
+                true,
+                (checkResult) => {
+                    // Update the webview so users can see counterexamples
+                    updateCheckResultView(checkResult);
+                }
+            );
 
-                // Create parser to update the webview with structured results
-                const stdoutParser = new TlcModelCheckerStdoutParser(
-                    ModelCheckResultSource.Process,
-                    procInfo.mergedOutput,
-                    specFiles,
-                    true,
-                    (checkResult) => {
-                        // Update the webview so users can see counterexamples
-                        updateCheckResultView(checkResult);
-                    }
-                );
-
-                // Start parsing in background - this will handle SANY messages and update webview
-                stdoutParser.readAll().then(dCol => {
-                    // Apply SANY diagnostics if any
-                    const diagnostic = getDiagnostic();
-                    applyDCollection(dCol, diagnostic);
-                }).catch(error => {
-                    console.warn('Error parsing TLC output for webview:', error);
-                });
-
-                // SSE keep-alive (heartbeat).
-                //
-                // MCP clients that talk to us via Streamable HTTP (Cursor, Claude Code, ...)
-                // wrap each tool call in a single fetch() against the SSE response stream.
-                // If the server stays silent for too long (typically ~60s) the client aborts
-                // the underlying socket with errors like {"error":"fetch failed"}, even
-                // though TLC is still happily model checking.
-                //
-                // A periodic notifications/message event is enough activity on the SSE
-                // stream to keep the client's fetch open while TLC runs. We use level
-                // 'debug' so MCP clients do not surface the heartbeat in chat.
-                const HEARTBEAT_INTERVAL_MS = 10_000;
-                const heartbeatStartedAt = Date.now();
-                const heartbeatTimer: NodeJS.Timeout | undefined = toolExtra?.sendNotification
-                    ? setInterval(() => {
-                        const elapsedSec = Math.round((Date.now() - heartbeatStartedAt) / 1000);
-                        try {
-                            const result = toolExtra.sendNotification!({
-                                method: 'notifications/message',
-                                params: {
-                                    level: 'debug',
-                                    logger: 'tlaplus_mcp_tlc',
-                                    data: `keep-alive (TLC running ~${elapsedSec}s)`
-                                }
-                            });
-                            if (result && typeof result.catch === 'function') {
-                                result.catch(err =>
-                                    console.warn('TLA+ MCP keep-alive notification failed:', err));
-                            }
-                        } catch (err) {
-                            console.warn('TLA+ MCP keep-alive notification threw:', err);
-                        }
-                    }, HEARTBEAT_INTERVAL_MS)
-                    : undefined;
-
-                // Also collect text output for the MCP response
-                // Note: Multiple listeners on the same stream work fine in Node.js
-                const stdoutHandler = (data: Buffer) => {
-                    const str = data.toString();
-                    const lines = str.split('\n');
-                    for (const line of lines) {
-                        if (line.trim() !== '') {
-                            const cleanedLine = mapTlcOutputLine(line);
-                            if (cleanedLine !== undefined) {
-                                outputLines.push(cleanedLine);
-                            }
-                        }
-                    }
-                };
-
-                // Add event listener to capture merged output
-                procInfo.mergedOutput.on('data', stdoutHandler);
-
-                // Listen for process completion
-                procInfo.process.on('close', (code) => {
-                    if (heartbeatTimer) {
-                        clearInterval(heartbeatTimer);
-                    }
-                    resolve({
-                        content: [{
-                            type: 'text',
-                            text: `Model check completed with exit code ${code}.\n\n` +
-                                `Output:\n${outputLines.join('\n')}`
-                        }]
-                    });
-                });
+            // Start parsing in background - this will handle SANY messages and update webview
+            stdoutParser.readAll().then(dCol => {
+                // Apply SANY diagnostics if any
+                const diagnostic = getDiagnostic();
+                applyDCollection(dCol, diagnostic);
+            }).catch(error => {
+                console.warn('Error parsing TLC output for webview:', error);
             });
+
+            // SSE keep-alive (heartbeat).
+            //
+            // MCP clients that talk to us via Streamable HTTP (Cursor, Claude Code, ...)
+            // wrap each tool call in a single fetch() against the SSE response stream.
+            // If the server stays silent for too long (typically ~60s) the client aborts
+            // the underlying socket with errors like {"error":"fetch failed"}, even
+            // though TLC is still happily model checking.
+            //
+            // A periodic notifications/message event is enough activity on the SSE
+            // stream to keep the client's fetch open while TLC runs. We use level
+            // 'debug' so MCP clients do not surface the heartbeat in chat.
+            const HEARTBEAT_INTERVAL_MS = 10_000;
+            const heartbeatStartedAt = Date.now();
+            const heartbeatTimer: NodeJS.Timeout | undefined = toolExtra?.sendNotification
+                ? setInterval(() => {
+                    const elapsedSec = Math.round((Date.now() - heartbeatStartedAt) / 1000);
+                    try {
+                        const result = toolExtra.sendNotification!({
+                            method: 'notifications/message',
+                            params: {
+                                level: 'debug',
+                                logger: 'tlaplus_mcp_tlc',
+                                data: `keep-alive (TLC running ~${elapsedSec}s)`
+                            }
+                        });
+                        if (result && typeof result.catch === 'function') {
+                            result.catch(err =>
+                                console.warn('TLA+ MCP keep-alive notification failed:', err));
+                        }
+                    } catch (err) {
+                        console.warn('TLA+ MCP keep-alive notification threw:', err);
+                    }
+                }, HEARTBEAT_INTERVAL_MS)
+                : undefined;
+
+            // Wait for the process to complete and for its output to be fully read
+            const [code, outputLines] = await Promise.all([exitCode, collector.readAll()])
+                .finally(() => clearInterval(heartbeatTimer));
+            return {
+                content: [{
+                    type: 'text',
+                    text: `Model check completed with exit code ${code}.\n\n` +
+                        `Output:\n${outputLines.join('\n')}`
+                }]
+            };
         } catch (error) {
             return {
                 content: [{

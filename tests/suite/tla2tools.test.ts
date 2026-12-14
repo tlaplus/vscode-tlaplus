@@ -42,7 +42,35 @@ suite('TLA+ Tools Test Suite', () => {
         child.emit('close', 0, null);
         await ended;
 
-        assert.strictEqual(output, 'head\ntail\nerr\n');
+        assert.deepStrictEqual(output.split('\n').sort(), ['', 'err', 'head', 'tail']);
+    });
+
+    test('Merges stdout and stderr without splitting lines', async () => {
+        const child = Object.assign(new EventEmitter(), {
+            stdout: new PassThrough(),
+            stderr: new PassThrough()
+        });
+        const procInfo = new ToolProcessInfo('tool', child as unknown as ChildProcess);
+        const chunks: Buffer[] = [];
+        procInfo.mergedOutput.on('data', (chunk: Buffer) => chunks.push(chunk));
+        const ended = new Promise(resolve => procInfo.mergedOutput.once('end', resolve));
+
+        const bytes = Buffer.from('@!@!@STARTMSG 2185:0 @!@!@ ∈\n');
+        child.stdout.write(bytes.subarray(0, 28));
+        await new Promise(resolve => setImmediate(resolve));
+        child.stderr.write('warning\n');
+        await new Promise(resolve => setImmediate(resolve));
+        child.stdout.write(bytes.subarray(28));
+        child.stdout.end('no newline at end');
+        child.stderr.end();
+        await ended;
+
+        assert.deepStrictEqual(Buffer.concat(chunks).toString('utf8').split('\n'), [
+            'warning',
+            '@!@!@STARTMSG 2185:0 @!@!@ ∈',
+            'no newline at end',
+            ''
+        ]);
     });
 
     test('Builds PlusCal options with no custom settings', async () => {

@@ -3,7 +3,8 @@ import { ChildProcess, spawn } from 'child_process';
 import * as fs from 'fs';
 import * as fsp from 'fs/promises';
 import * as path from 'path';
-import { PassThrough } from 'stream';
+import { PassThrough, Readable, Transform } from 'stream';
+import { StringDecoder } from 'string_decoder';
 import * as paths from './paths';
 import * as vscode from 'vscode';
 import { CFG_TLC_STATISTICS_TYPE, ShareOption } from './commands/tlcStatisticsCfg';
@@ -56,34 +57,66 @@ export enum TlaTool {
     TEX = 'tla2tex.TLA'
 }
 
+/**
+ * Owns a spawned tool process and exposes its stdout and stderr merged into one UTF-8 stream.
+ * The streams are merged at line boundaries, so a line from one never splits a line of the other.
+ * `mergedOutput` ends once both stdio streams have closed and all their data has been written,
+ * so consumers must wait for its `end`, not for the process `close`, to see the complete output.
+ */
 export class ToolProcessInfo {
-    readonly mergedOutput: PassThrough;
+    readonly mergedOutput = new PassThrough();
 
     constructor(
         readonly commandLine: string,
         readonly process: ChildProcess
     ) {
-        // Merge stdout and stderr into a single stream
-        this.mergedOutput = new PassThrough();
-        if (process.stdout && typeof process.stdout.pipe === 'function') {
-            process.stdout.pipe(this.mergedOutput, { end: false });
+        const sources = [process.stdout, process.stderr]
+            .filter((s): s is Readable => typeof s?.pipe === 'function');
+        if (sources.length === 0) {
+            process.once('close', () => this.mergedOutput.end());
+            return;
         }
-        if (process.stderr && typeof process.stderr.pipe === 'function') {
-            process.stderr.pipe(this.mergedOutput, { end: false });
-        }
-        // End the merged stream on 'close', not 'exit': 'exit' can fire while stdout/stderr
-        // still hold unread data, and ending early drops the tail of the tool's output.
-        // 'close' fires only after both stdio streams have closed, i.e. every chunk has
-        // already been piped into mergedOutput.
-        const endMerged = () => this.mergedOutput.end();
-        process.once('close', endMerged);
-        // If stdio is already closed, 'close' may have been emitted before this listener
-        // was attached. Defer to setImmediate so late subscribers still observe `end`.
-        // Calling end() twice is safe because PassThrough ignores subsequent calls.
-        if ([process.stdout, process.stderr].every(s => !s || s.closed)) {
-            setImmediate(endMerged);
+        let open = sources.length;
+        for (const source of sources) {
+            const lines = completeLines();
+            lines.pipe(this.mergedOutput, { end: false });
+            lines.once('end', () => {
+                open--;
+                if (open === 0) {
+                    this.mergedOutput.end();
+                }
+            });
+            source.pipe(lines, { end: false });
+            // 'close' also covers a source destroyed by an error, which never emits 'end'.
+            if (source.closed) {
+                lines.end();
+            } else {
+                source.once('close', () => lines.end());
+            }
         }
     }
+}
+
+/**
+ * A transform that decodes UTF-8 and only emits whole lines; a final unterminated line is
+ * emitted with a newline appended. Built per call so the web build, which stubs `stream`,
+ * never evaluates it.
+ */
+function completeLines(): Transform {
+    const decoder = new StringDecoder('utf8');
+    let partial = '';
+    return new Transform({
+        transform(chunk: Buffer, _encoding, callback) {
+            const text = partial + decoder.write(chunk);
+            const cut = text.lastIndexOf('\n') + 1;
+            partial = text.substring(cut);
+            callback(null, cut > 0 ? text.substring(0, cut) : undefined);
+        },
+        flush(callback) {
+            const rest = partial + decoder.end();
+            callback(null, rest !== '' ? rest + '\n' : undefined);
+        }
+    });
 }
 
 /**
@@ -594,13 +627,13 @@ function addValueOrDefault(option: string, defaultValue: string, args: string[],
  * Adds a handler to the given TLA+ tooling process that captures various system errors.
  */
 function addReturnCodeHandler(proc: ChildProcess, toolName?: string) {
-    const stderr: string[] = [];
-    proc.stderr?.on('data', chunk => {
-        stderr.push(String(chunk));
+    const stderr: Buffer[] = [];
+    proc.stderr?.on('data', (chunk: Buffer) => {
+        stderr.push(chunk);
     });
     proc.on('close', exitCode => {
         if (exitCode !== null && exitCode !== NO_ERROR && exitCode < MIN_TLA_ERROR) {
-            const details = stderr.join('\n');
+            const details = Buffer.concat(stderr).toString('utf8');
             vscode.window.showErrorMessage(`Error running ${toolName} (exit code ${exitCode})\n${details}`);
         }
     });

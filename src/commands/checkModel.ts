@@ -271,10 +271,10 @@ export async function doCheckModel(
             applyCheckResultCoverage(checkResult);
         };
         // Accumulate raw stdout for sequence-diagram generation
-        const rawChunks: string[] = [];
+        const rawChunks: Buffer[] = [];
         if (checkProcess.stdout) {
-            checkProcess.stdout.on('data', (chunk: Buffer | string) => {
-                rawChunks.push(String(chunk));
+            checkProcess.stdout.on('data', (chunk: Buffer) => {
+                rawChunks.push(chunk);
             });
         }
         const stdoutParser = new TlcModelCheckerStdoutParser(
@@ -288,7 +288,7 @@ export async function doCheckModel(
         const dCol = await stdoutParser.readAll();
         applyDCollection(dCol, diagnostic);
         // Auto-generate PlantUML sequence diagram from TLC error trace
-        tryGenerateSequenceDiagram(rawChunks.join(''), specFiles, extContext);
+        tryGenerateSequenceDiagram(Buffer.concat(rawChunks).toString('utf8'), specFiles, extContext);
         return resultHolder.checkResult;
     } catch (err) {
         statusBarItem.hide();
