@@ -36,7 +36,7 @@ import { TlaDocumentInfos } from '../model/documentInfo';
 import { JarFileSystemProviderHandle, acquireJarFileSystemProvider } from '../JarFileSystemProvider';
 import { getSpecFiles, outChannel } from '../commands/checkModel';
 import { TlcOutputCollector } from './TLCTool';
-import { runTlc, extractFingerprintFromTrace } from '../tla2tools';
+import { runTlc, extractFingerprintFromTrace, stopProcess } from '../tla2tools';
 import { CFG_TLC_STATISTICS_TYPE, ShareOption } from '../commands/tlcStatisticsCfg';
 import { getDiagnostic } from '../main';
 import { moduleSearchPaths } from '../paths';
@@ -287,12 +287,33 @@ export class MCPServer implements vscode.Disposable {
     private startServer(port: number, host: string): void {
         try {
             const app = express();
+            // Every caller that reaches the server is trusted like the user: a tool call may pass any
+            // TLC or Java option, and TLC runs whatever code a spec asks for. Web pages are the one
+            // exception. Through DNS rebinding, a page can reach a loopback server. Browsers send
+            // Origin on every POST and MCP clients send none, so refusing Origin refuses pages.
+            // https://fetch.spec.whatwg.org/#append-a-request-origin-header
+            // https://modelcontextprotocol.io/specification/2025-06-18/basic/transports#security-warning
+            app.use((req, res, next) => {
+                if (req.headers.origin === undefined) {
+                    next();
+                    return;
+                }
+                const refusal = `Refused MCP request from a browser page (Origin ${req.headers.origin}).`;
+                this.mcpOutputChannel.appendLine(refusal);
+                res.status(403).json({
+                    jsonrpc: '2.0',
+                    error: { code: -32000, message: refusal },
+                    id: null
+                });
+            });
             app.use(express.json());
 
             app.post('/mcp', async (req, res) => {
+                const requestClosed = new AbortController();
+                res.on('close', () => requestClosed.abort());
                 let serverInstance: McpServer | undefined;
                 try {
-                    serverInstance = await this.getServer();
+                    serverInstance = await this.getServer(requestClosed.signal);
                     // Check for duplicate protocol version headers which cause LiteLLM to fail connecting.
                     const protocolVersion = req.headers['mcp-protocol-version'];
                     if (protocolVersion && typeof protocolVersion === 'string' && protocolVersion.includes(',')) {
@@ -501,7 +522,7 @@ export class MCPServer implements vscode.Disposable {
         this.jarProviderHandle.dispose();
     }
 
-    private async getServer(): Promise<McpServer> {
+    private async getServer(requestClosed: AbortSignal): Promise<McpServer> {
         const server = new McpServer({
             name: 'TLA+ MCP Tools',
             version: '1.0.0',
@@ -755,7 +776,8 @@ export class MCPServer implements vscode.Disposable {
                 // Prepend the command line argument ['-modelcheck'] to extra opts.
                 const options = extraOpts ? ['-cleanup', '-modelcheck', ...extraOpts] : ['-cleanup', '-modelcheck'];
                 const javaOpts = extraJavaOpts || [];
-                return this.runTLCInMCP(validatedPath, options, javaOpts, cfgFilePath, extra);
+                return this.runTLCInMCP(
+                    validatedPath, options, javaOpts, cfgFilePath, { ...extra, requestClosed });
             }
         );
 
@@ -778,7 +800,8 @@ export class MCPServer implements vscode.Disposable {
                 // Prepend the command line argument ['-modelcheck'] to extra opts.
                 const options = extraOpts ? ['-cleanup', '-simulate', ...extraOpts] : ['-cleanup', '-simulate'];
                 const javaOpts = ['-Dtlc2.TLC.stopAfter=3', ...(extraJavaOpts || [])];
-                return this.runTLCInMCP(validatedPath, options, javaOpts, cfgFilePath, extra);
+                return this.runTLCInMCP(
+                    validatedPath, options, javaOpts, cfgFilePath, { ...extra, requestClosed });
             }
         );
 
@@ -809,7 +832,7 @@ export class MCPServer implements vscode.Disposable {
                     options,
                     javaOpts,
                     cfgFilePath,
-                    extra
+                    { ...extra, requestClosed }
                 );
             }
         );
@@ -866,7 +889,8 @@ export class MCPServer implements vscode.Disposable {
                         ['-cleanup', '-fp', String(fpValue), '-loadtrace', 'tlc', validatedTracePath];
                 }
                 const javaOpts = extraJavaOpts || [];
-                return this.runTLCInMCP(validatedPath, options, javaOpts, cfgFilePath, extra);
+                return this.runTLCInMCP(
+                    validatedPath, options, javaOpts, cfgFilePath, { ...extra, requestClosed });
             }
         );
 
@@ -1771,9 +1795,23 @@ export class MCPServer implements vscode.Disposable {
                 }, HEARTBEAT_INTERVAL_MS)
                 : undefined;
 
+            const requestClosed = toolExtra?.requestClosed;
+            const stopTlc = () => {
+                outChannel.appendLine('TLC stopped: the MCP client closed the tool call.');
+                stopProcess(procInfo.process);
+            };
+            if (requestClosed?.aborted) {
+                stopTlc();
+            } else {
+                requestClosed?.addEventListener('abort', stopTlc, { once: true });
+            }
+
             // Wait for the process to complete and for its output to be fully read
             const [code, outputLines] = await Promise.all([exitCode, collector.readAll()])
-                .finally(() => clearInterval(heartbeatTimer));
+                .finally(() => {
+                    requestClosed?.removeEventListener('abort', stopTlc);
+                    clearInterval(heartbeatTimer);
+                });
             return {
                 content: [{
                     type: 'text',
@@ -1792,12 +1830,14 @@ export class MCPServer implements vscode.Disposable {
     }
 }
 
-// Subset of @modelcontextprotocol/sdk's RequestHandlerExtra that we use on the
-// TLC tool path to keep the SSE stream alive during long-running runs. The
+// The part of @modelcontextprotocol/sdk's RequestHandlerExtra that the TLC tool
+// path uses to keep the SSE stream alive during long-running runs, plus the
+// signal of the HTTP request carrying the call. The
 // notification shape mirrors the MCP `notifications/message` schema; we only
 // emit it with `level: 'debug'` so MCP clients (Cursor, Claude Code, ...) do
 // not surface the heartbeat in chat.
 interface TLCToolExtra {
+    requestClosed?: AbortSignal;
     sendNotification?: (notification: {
         method: 'notifications/message';
         params: {

@@ -99,6 +99,16 @@ suite('Debugging Test Suite', () => {
             assert.strictEqual(result, traceFilePath, 'Should find the single trace file');
         });
 
+        test('Finds the trace of a run with -workers auto', async () => {
+            const tlaFilePath = path.join(testDir, 'MySpec.tla');
+            const cfgFilePath = path.join(testDir, 'MySpec.cfg');
+            const traceFilePath = path.join(testDir, 'MySpec_trace_T2024-01-15_10-30-00_F42_Wauto_Mbfs.tlc');
+            fs.writeFileSync(traceFilePath, 'test trace content');
+
+            const result = await findLatestTraceFile(tlaFilePath, cfgFilePath);
+            assert.strictEqual(result, traceFilePath);
+        });
+
         test('Finds trace file when cfg path is a .tla (embedded config)', async () => {
             const tlaFilePath = path.join(testDir, 'MySpec.tla');
             const cfgFilePath = path.join(testDir, 'Embedded.tla');
