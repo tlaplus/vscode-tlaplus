@@ -8,6 +8,7 @@ const COMMA_LEN = 1;
 export const ROOT_SYMBOL_NAME = '*';
 export const ROOT_CONTAINER_NAME = '';
 export const PLUS_CAL_DEFAULT_NAME = 'PlusCal algorithm';
+const TRANSLATION_START = '\\* BEGIN TRANSLATION';
 
 /**
  * Extended SymbolInformation that includes TLA+ specific properties like level
@@ -122,8 +123,31 @@ export function groupSymbolsByContainer(symbols: TlaSymbolInformation[]): Symbol
     return Array.from(groupMap.values());
 }
 
-enum SpecialSymbol {
-    PlusCalEnd
+type TlaScope =
+    | { readonly kind: 'root' }
+    | { readonly kind: 'module'; readonly module: ModuleContext };
+
+type Scope =
+    | TlaScope
+    | {
+        readonly kind: 'plusCal';
+        readonly algorithm: ModuleContext;
+        readonly enclosing: TlaScope;
+        commentDepth: number;
+    };
+
+function netCommentDepth(text: string): number {
+    let depth = 0;
+    for (let i = 0; i < text.length - 1; i++) {
+        if (text[i] === '(' && text[i + 1] === '*') {
+            depth++;
+            i++;
+        } else if (text[i] === '*' && text[i + 1] === ')') {
+            depth--;
+            i++;
+        }
+    }
+    return depth;
 }
 
 /**
@@ -161,8 +185,8 @@ class ModuleContext {
 class ParsingContext {
     readonly modules: ModuleContext[] = [];
     readonly rootModule: ModuleContext;  // Collects symbols that are placed outside a TLA+ module and PlusCal algorithm
-    plusCal: ModuleContext | undefined;
-    currentModule: ModuleContext;
+    algorithm: ModuleContext | undefined;
+    private scope: Scope = { kind: 'root' };
 
     constructor(document: vscode.TextDocument) {
         const zeroPos = new vscode.Position(0, 0);
@@ -173,36 +197,59 @@ class ParsingContext {
             new vscode.Location(document.uri, new vscode.Range(zeroPos, zeroPos))
         );
         this.rootModule = new ModuleContext(rootSymbol, '');
-        this.currentModule = this.rootModule;
     }
 
-    isInRoot(): boolean {
-        return this.currentModule === this.rootModule;
+    get currentModule(): ModuleContext {
+        switch (this.scope.kind) {
+            case 'root': return this.rootModule;
+            case 'module': return this.scope.module;
+            case 'plusCal': return this.scope.algorithm;
+        }
     }
 
-    isInPlusCal(): boolean {
-        return this.plusCal && this.currentModule === this.plusCal ? true : false;
+    startPlusCal(rootSymbol: vscode.SymbolInformation, line: vscode.TextLine): boolean {
+        if (this.scope.kind === 'plusCal') {
+            return false;
+        }
+        const algorithm = new ModuleContext(rootSymbol);
+        this.algorithm ??= algorithm;
+        this.scope = { kind: 'plusCal', algorithm, enclosing: this.scope, commentDepth: netCommentDepth(line.text) };
+        if (this.scope.commentDepth <= 0) {
+            this.endPlusCal(line.range.end);
+        }
+        return true;
     }
 
-    startPlusCal(rootSymbol: vscode.SymbolInformation) {
-        this.startModule(rootSymbol, true);
+    tryEndPlusCal(line: vscode.TextLine): boolean {
+        if (this.scope.kind !== 'plusCal') {
+            return false;
+        }
+        this.scope.commentDepth += netCommentDepth(line.text);
+        if (this.scope.commentDepth > 0 && !line.text.startsWith(TRANSLATION_START)) {
+            return false;
+        }
+        this.endPlusCal(line.range.end);
+        return true;
     }
 
-    startModule(rootSymbol: vscode.SymbolInformation, plusCal = false): ModuleContext {
+    private endPlusCal(end: vscode.Position) {
+        if (this.scope.kind === 'plusCal') {
+            this.scope.algorithm.close(end);
+            this.scope = this.scope.enclosing;
+        }
+    }
+
+    startModule(rootSymbol: vscode.SymbolInformation): ModuleContext {
         const module = new ModuleContext(rootSymbol);
         this.modules.push(module);
-        this.currentModule = module;
-        if (plusCal) {
-            this.plusCal = module;
-        }
+        this.scope = { kind: 'module', module };
         return module;
     }
 
     closeModule(end: vscode.Position) {
-        if (this.currentModule) {
-            this.currentModule.close(end);
-            this.currentModule = this.rootModule;
-        }
+        this.endPlusCal(end);
+        this.currentModule.close(end);
+        this.scope = { kind: 'root' };
     }
 }
 
@@ -284,12 +331,9 @@ export class TlaDocumentSymbolsProvider implements vscode.DocumentSymbolProvider
             if (line.isEmptyOrWhitespace) {
                 continue;
             }
-            const sym = this.tryExtractSymbol(context, document, line);
-            if (!sym) {
-                this.tryExtractSpecialSymbol(context, line);
-            }
+            this.tryExtractSymbol(context, document, line);
         }
-        if (context.currentModule && lastLine) {
+        if (lastLine) {
             context.closeModule(lastLine.range.end);
         }
         let symbols = context.rootModule.symbols.filter(s => s.name !== ROOT_SYMBOL_NAME);
@@ -313,14 +357,11 @@ export class TlaDocumentSymbolsProvider implements vscode.DocumentSymbolProvider
 
         this.docInfos.set(document.uri, new TlaDocumentInfo(
             context.rootModule.convert(),
-            context.plusCal?.convert(),
+            context.algorithm?.convert(),
             context.modules.map(m => m.convert()),
             symbols.slice()
         ));
-        if (context.plusCal) {
-            symbols = symbols.concat(context.plusCal.symbols);
-        }
-        return symbols;
+        return context.algorithm ? symbols.concat(context.algorithm.symbols) : symbols;
     }
 
     /**
@@ -584,11 +625,14 @@ export class TlaDocumentSymbolsProvider implements vscode.DocumentSymbolProvider
         document: vscode.TextDocument,
         line: vscode.TextLine
     ): boolean {
+        if (context.tryEndPlusCal(line)) {
+            return true;
+        }
         const moduleStart = this.tryStartTlaModule(context, document, line);
         if (moduleStart) {
             return true;
         }
-        if (context.isInRoot() && this.tryStartPlusCal(context, document.uri, line)) {
+        if (this.tryStartPlusCal(context, document.uri, line)) {
             return true;
         }
         if (this.tryEndModule(context, line)) {
@@ -610,18 +654,6 @@ export class TlaDocumentSymbolsProvider implements vscode.DocumentSymbolProvider
             return true;
         }
         return false;
-    }
-
-    tryExtractSpecialSymbol(context: ParsingContext, line: vscode.TextLine): boolean {
-        const symbol = this.tryExtractPlusCalEnd(line);
-        if (typeof symbol === 'undefined') {
-            return false;
-        }
-        if (symbol === SpecialSymbol.PlusCalEnd && context.isInPlusCal()) {
-            context.closeModule(line.range.end);
-            context.plusCal = undefined;
-        }
-        return true;
     }
 
     tryStartTlaModule(
@@ -804,28 +836,18 @@ export class TlaDocumentSymbolsProvider implements vscode.DocumentSymbolProvider
         docUri: vscode.Uri,
         line: vscode.TextLine
     ): boolean {
-        const matches = /(\(\*.*)--((?:fair\s+)?algorithm)\b\s*/g.exec(line.text);
+        const matches = /\(\*.*--(?:fair\s+)?algorithm\b\s*(\w+)?/.exec(line.text);
         if (!matches) {
             return false;
         }
-        const algName = line.text.substring(matches[0].length) || PLUS_CAL_DEFAULT_NAME;
+        const algName = matches[1] || PLUS_CAL_DEFAULT_NAME;
         const symbol = new vscode.SymbolInformation(
             algName,
             vscode.SymbolKind.Namespace,
             ROOT_CONTAINER_NAME,
             new vscode.Location(docUri, line.range.start)
         );
-        context.startPlusCal(symbol);
-        return true;
-    }
-
-    tryExtractPlusCalEnd(line: vscode.TextLine): SpecialSymbol | undefined {
-        const matches = /(end\s+algorithm)(;)?\s*(\*\))/g.test(line.text);
-        if (matches) {
-            return SpecialSymbol.PlusCalEnd;
-        }
-        return line.text.trimEnd().startsWith('\\* BEGIN TRANSLATION')
-            ? SpecialSymbol.PlusCalEnd : undefined;
+        return context.startPlusCal(symbol, line);
     }
 }
 

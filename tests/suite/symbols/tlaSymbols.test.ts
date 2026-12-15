@@ -522,6 +522,103 @@ suite('TLA Symbols Provider Test Suite', () => {
         ]);
     });
 
+    test('Finds PlusCal algorithm inside a module', () => {
+        return assertSymbols(doc, [
+            '---- MODULE foo ----',
+            'A == 1',
+            '(* --algorithm bar',
+            'define',
+            '  Baz == 39',
+            'end define',
+            'begin',
+            '  skip;',
+            'end algorithm; *)',
+            'C == 2',
+            '===='
+        ], [
+            symModule('foo', loc(doc.uri, range(0, 0, 10, 4))),
+            symField('A', 'foo', loc(doc.uri, range(1, 0, 1, 6))),
+            symField('C', 'foo', loc(doc.uri, range(9, 0, 9, 6))),
+            symPlusCal('bar', loc(doc.uri, range(2, 0, 8, 17))),
+            symField('Baz', 'bar', loc(doc.uri, range(4, 2, 4, 11)))
+        ]);
+    });
+
+    test('Ends C-syntax PlusCal algorithm inside a module where its comment closes', () => {
+        return assertSymbols(doc, [
+            '---- MODULE foo ----',
+            '(* --algorithm bar {',
+            '  { skip; }',
+            '} *)',
+            'C == 2',
+            '===='
+        ], [
+            symModule('foo', loc(doc.uri, range(0, 0, 5, 4))),
+            symField('C', 'foo', loc(doc.uri, range(4, 0, 4, 6))),
+            symPlusCal('bar', loc(doc.uri, range(1, 0, 3, 4)))
+        ]);
+    });
+
+    test('Ends PlusCal algorithm at a comment close on its own line', () => {
+        return assertSymbols(doc, [
+            '(* --algorithm bar {',
+            '  { skip; (* a nested comment *) }',
+            '}',
+            '*)',
+            'C == 2'
+        ], [
+            symField('C', ROOT_CONTAINER_NAME, loc(doc.uri, range(4, 0, 4, 6))),
+            symPlusCal('bar', loc(doc.uri, range(0, 0, 3, 2)))
+        ]);
+    });
+
+    test('Keeps the first PlusCal algorithm when a file has two', () => {
+        return assertSymbols(doc, [
+            '---- MODULE a ----',
+            '(* --algorithm x',
+            'define',
+            '  DX == 1',
+            'end define',
+            'begin',
+            '  skip;',
+            'end algorithm; *)',
+            '====',
+            '---- MODULE b ----',
+            '(* --algorithm y',
+            'define',
+            '  DY == 2',
+            'end define',
+            'begin',
+            '  skip;',
+            'end algorithm; *)',
+            '===='
+        ], [
+            symModule('a', loc(doc.uri, range(0, 0, 8, 4))),
+            symModule('b', loc(doc.uri, range(9, 0, 17, 4))),
+            symPlusCal('x', loc(doc.uri, range(1, 0, 7, 17))),
+            symField('DX', 'x', loc(doc.uri, range(3, 2, 3, 9)))
+        ]);
+    });
+
+    test('Keeps the PlusCal algorithm when a later comment mentions --algorithm', () => {
+        return assertSymbols(doc, [
+            '---- MODULE m ----',
+            '(* --algorithm alg',
+            'define',
+            '  D == 1',
+            'end define',
+            'begin',
+            '  skip;',
+            'end algorithm; *)',
+            '(* See the --algorithm translator notes *)',
+            '===='
+        ], [
+            symModule('m', loc(doc.uri, range(0, 0, 9, 4))),
+            symPlusCal('alg', loc(doc.uri, range(1, 0, 7, 17))),
+            symField('D', 'alg', loc(doc.uri, range(3, 2, 3, 8)))
+        ]);
+    });
+
     test('Uses default name for PlusCal algorithm', () => {
         return assertSymbols(doc, [
             '(* --algorithm',       // No name provided
@@ -597,7 +694,8 @@ function assertDocSymbols(
     docInfos: TlaDocumentInfos,
     expectSymbols: vscode.SymbolInformation[]
 ) {
-    const docSymbolsList = docInfos.get(docUri).symbols;
+    const docInfo = docInfos.get(docUri);
+    const docSymbolsList = docInfo.symbols.concat(docInfo.plusCalSymbols);
     expectSymbols.forEach((expSymbol) => {
         const symbol = docSymbolsList.find(s => s.name === expSymbol.name);
         assert.ok(symbol);

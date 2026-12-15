@@ -115,6 +115,21 @@ suite('TLA Declarations Provider Test Suite', () => {
         ], []);
     });
 
+    test('Ignores PlusCal definitions in TLA+ after the algorithm', () => {
+        return assertDeclarations(doc, [
+            '---- MODULE foo ----',
+            '(*--algorithm foo',
+            'define',
+            '  Foo == TRUE',
+            'end define',
+            'begin',
+            '  skip;',
+            'end algorithm; *)',
+            'Bar == F${o}o',
+            '===='
+        ], []);
+    });
+
     test('Find variable definition in TLA+ module', () => {
         return assertDefinitions(doc, [
             '---- MODULE foo ----',
