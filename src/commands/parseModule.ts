@@ -73,6 +73,7 @@ async function doParseFile(doc: vscode.TextDocument, diagnostic: vscode.Diagnost
 
 /**
  * Transpiles PlusCal code in the current .tla file to TLA+ code in the same file.
+ * Throws if the translator could not run: no messages then would look like a clean translation.
  */
 export async function transpilePlusCal(fileUri: vscode.Uri, token?: vscode.CancellationToken): Promise<DCollection> {
     throwIfCancelled(token);
@@ -83,6 +84,7 @@ export async function transpilePlusCal(fileUri: vscode.Uri, token?: vscode.Cance
     try {
         const result = await stdoutParser.readAll();
         throwIfCancelled(token);
+        await throwIfFailed(procInfo);
         return result;
     } finally {
         cancellationDisposable?.dispose();
@@ -91,6 +93,7 @@ export async function transpilePlusCal(fileUri: vscode.Uri, token?: vscode.Cance
 
 /**
  * Parses the resulting TLA+ spec.
+ * Throws if SANY could not run: no messages then would look like a valid spec.
  */
 export async function parseSpec(fileUri: vscode.Uri, token?: vscode.CancellationToken): Promise<SanyData> {
     throwIfCancelled(token);
@@ -107,9 +110,17 @@ export async function parseSpec(fileUri: vscode.Uri, token?: vscode.Cancellation
     try {
         const result = await stdoutParser.readAll();
         throwIfCancelled(token);
+        await throwIfFailed(procInfo);
         return result;
     } finally {
         cancellationDisposable?.dispose();
+    }
+}
+
+async function throwIfFailed(procInfo: ToolProcessInfo): Promise<void> {
+    const failure = await procInfo.failure;
+    if (failure) {
+        throw failure;
     }
 }
 
