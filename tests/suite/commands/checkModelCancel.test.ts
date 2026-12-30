@@ -227,7 +227,8 @@ suite('CheckModel command handling', () => {
                 return {
                     commandLine: 'tlc',
                     process: process as unknown as import('child_process').ChildProcess,
-                    mergedOutput: new PassThrough()
+                    mergedOutput: new PassThrough(),
+                    failure: Promise.resolve(undefined)
                 };
             }
         } as typeof import('../../../src/tla2tools');
@@ -309,7 +310,8 @@ suite('CheckModel command handling', () => {
                 return {
                     commandLine: 'tlc',
                     process: process as unknown as import('child_process').ChildProcess,
-                    mergedOutput: new PassThrough()
+                    mergedOutput: new PassThrough(),
+                    failure: Promise.resolve(undefined)
                 };
             }
         } as typeof import('../../../src/tla2tools');
@@ -385,7 +387,8 @@ suite('CheckModel command handling', () => {
                 return {
                     commandLine: 'tlc',
                     process: process as unknown as import('child_process').ChildProcess,
-                    mergedOutput: new PassThrough()
+                    mergedOutput: new PassThrough(),
+                    failure: Promise.resolve(undefined)
                 };
             },
             stopProcess: () => undefined
@@ -473,7 +476,8 @@ suite('CheckModel command handling', () => {
                 return {
                     commandLine: 'tlc',
                     process: running as unknown as import('child_process').ChildProcess,
-                    mergedOutput: new PassThrough()
+                    mergedOutput: new PassThrough(),
+                    failure: Promise.resolve(undefined)
                 };
             }
         } as typeof import('../../../src/tla2tools');
@@ -567,7 +571,8 @@ suite('CheckModel command handling', () => {
                     return {
                         commandLine: 'tlc',
                         process: running as unknown as import('child_process').ChildProcess,
-                        mergedOutput: new PassThrough()
+                        mergedOutput: new PassThrough(),
+                        failure: Promise.resolve(undefined)
                     };
                 }
             } as typeof import('../../../src/tla2tools');
@@ -648,7 +653,8 @@ suite('CheckModel command handling', () => {
                 return {
                     commandLine: 'tlc',
                     process: process as unknown as import('child_process').ChildProcess,
-                    mergedOutput: new PassThrough()
+                    mergedOutput: new PassThrough(),
+                    failure: Promise.resolve(undefined)
                 };
             },
             stopProcess: (process: FakeProcess) => { setTimeout(() => exit(process), 20); }

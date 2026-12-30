@@ -66,9 +66,14 @@ export enum TlaTool {
 export class ToolProcessInfo {
     readonly mergedOutput = new PassThrough();
 
+    /**
+     * @param failure Settles when the process has closed: with an error if the tool could not do its job,
+     * so that its output says nothing about the module. A tool that rejects the module has not failed.
+     */
     constructor(
         readonly commandLine: string,
-        readonly process: ChildProcess
+        readonly process: ChildProcess,
+        readonly failure: Promise<ToolingError | undefined> = Promise.resolve(undefined)
     ) {
         const sources = [process.stdout, process.stderr]
             .filter((s): s is Readable => typeof s?.pipe === 'function');
@@ -151,7 +156,8 @@ export async function runPlusCal(tlaFilePath: string): Promise<ToolProcessInfo> 
         TlaTool.PLUS_CAL,
         tlaFilePath,
         buildPlusCalOptions(tlaFilePath, customOptions),
-        []
+        [],
+        false
     );
 }
 
@@ -160,12 +166,13 @@ export async function runSany(tlaFilePath: string): Promise<ToolProcessInfo> {
         TlaTool.SANY,
         tlaFilePath,
         [path.basename(tlaFilePath)],
-        [makeTlaLibraryJavaOpt()]
+        [makeTlaLibraryJavaOpt()],
+        false
     );
 }
 
 export async function runXMLExporter(
-    uri: vscode.Uri, addRetCodeHandler: boolean = true, includeExtendedModules: boolean = false
+    uri: vscode.Uri, showFailure: boolean = true, includeExtendedModules: boolean = false
 ): Promise<ToolProcessInfo> {
     // If the URI scheme is our 'jarfile' scheme, SANY accepts the file name as is.
     // Otherwise, we need to convert it to a file system path.
@@ -182,7 +189,7 @@ export async function runXMLExporter(
         fsPath,
         toolOptions,
         [makeTlaLibraryJavaOpt()],
-        addRetCodeHandler
+        showFailure
     );
 }
 
@@ -265,12 +272,15 @@ export async function runTlc(
     );
 }
 
+/**
+ * @param showFailure Pass `false` if the caller reports `ToolProcessInfo.failure` itself.
+ */
 async function runTool(
     toolName: string,
     filePath: string,
     toolOptions: string[],
     javaOptions: string[],
-    addRetCodeHandler: boolean = true
+    showFailure: boolean = true
 ): Promise<ToolProcessInfo> {
     // log the arugments:
     //console.log(toolName + ': ' + filePath + ' ' + toolOptions.join(' ') + ' ' + javaOptions.join(' '));
@@ -295,10 +305,11 @@ async function runTool(
 
         const onSpawn = () => {
             cleanup();
-            if (addRetCodeHandler) {
-                addReturnCodeHandler(proc, toolName);
+            const failure = watchForFailure(proc, toolName);
+            if (showFailure) {
+                void failure.then(err => err && vscode.window.showErrorMessage(err.message));
             }
-            resolve(new ToolProcessInfo(buildCommandLine(javaPath, args), proc));
+            resolve(new ToolProcessInfo(buildCommandLine(javaPath, args), proc, failure));
         };
 
         proc.once('error', onError);
@@ -626,18 +637,25 @@ function addValueOrDefault(option: string, defaultValue: string, args: string[],
 }
 
 /**
- * Adds a handler to the given TLA+ tooling process that captures various system errors.
+ * Resolves when the given TLA+ tooling process closes, with an error if Java failed to run the tool
+ * or something other than this extension killed it.
  */
-function addReturnCodeHandler(proc: ChildProcess, toolName?: string) {
+function watchForFailure(proc: ChildProcess, toolName: string): Promise<ToolingError | undefined> {
     const stderr: Buffer[] = [];
     proc.stderr?.on('data', (chunk: Buffer) => {
         stderr.push(chunk);
     });
-    proc.on('close', exitCode => {
-        if (exitCode !== null && exitCode !== NO_ERROR && exitCode < MIN_TLA_ERROR) {
-            const details = Buffer.concat(stderr).toString('utf8');
-            vscode.window.showErrorMessage(`Error running ${toolName} (exit code ${exitCode})\n${details}`);
-        }
+    return new Promise(resolve => {
+        proc.once('close', (exitCode, signal) => {
+            let reason: string | undefined;
+            if (exitCode === null) {
+                reason = proc.killed ? undefined : `killed by ${signal}`;
+            } else if (exitCode !== NO_ERROR && exitCode < MIN_TLA_ERROR) {
+                reason = `exit code ${exitCode}`;
+            }
+            resolve(reason === undefined ? undefined : new ToolingError(
+                `Error running ${toolName} (${reason})\n${Buffer.concat(stderr).toString('utf8')}`));
+        });
     });
 }
 
